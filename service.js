@@ -1,36 +1,26 @@
-/* TV Home – Hintergrunddienst in TizenBrew.
-   Die Startbildschirm-Seite selbst hat keinen Zugriff auf die Tizen-Schnittstelle.
-   Dieser Dienst läuft im TizenBrew-Service (mit tizen-Objekt) und startet Apps auf Zuruf:
-     GET http://127.0.0.1:8099/launch?app=<Tizen-App-ID>
-     GET http://127.0.0.1:8099/ping
-   Nur auf 127.0.0.1 erreichbar, also nur vom TV selbst. ES5, weil TizenBrew alte Node-Versionen nutzt. */
+/* TV Home – Lader für den Hintergrunddienst in TizenBrew.
+   Holt den eigentlichen Dienst-Code vom TV-Home-Server im Heimnetz und führt ihn aus.
+   So brauchen Änderungen am Dienst keine Neuinstallation des Moduls am TV.
+   ES5, weil TizenBrew alte Node-Versionen nutzt. */
 var http = require('http');
-var url = require('url');
+var SRC = 'http://192.168.183.5:8097/service/tvhome-service.js';
+var tries = 0;
 
-function reply(res, code, obj) {
-  res.writeHead(code, { 'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*' });
-  res.end(JSON.stringify(obj));
+function retry() {
+  tries++;
+  setTimeout(load, Math.min(60000, 3000 * tries));
 }
 
-var server = http.createServer(function (req, res) {
-  var q = url.parse(req.url, true);
-  if (q.pathname === '/ping') return reply(res, 200, { ok: true, service: 'tvhome', version: '1.1.0' });
+function load() {
+  http.get(SRC + '?t=' + Date.now(), function (res) {
+    var code = '';
+    res.setEncoding('utf8');
+    res.on('data', function (c) { code += c; });
+    res.on('end', function () {
+      if (res.statusCode !== 200) return retry();
+      try { eval(code); } catch (e) { retry(); }
+    });
+  }).on('error', retry);
+}
 
-  if (q.pathname === '/launch' && q.query.app) {
-    var appId = String(q.query.app);
-    if (!/^[A-Za-z0-9._-]{3,80}$/.test(appId)) return reply(res, 400, { ok: false, error: 'bad app id' });
-    try {
-      tizen.application.launch(appId,
-        function () { reply(res, 200, { ok: true }); },
-        function (e) { reply(res, 500, { ok: false, error: e && e.message ? e.message : String(e) }); });
-    } catch (e) {
-      reply(res, 500, { ok: false, error: String(e) });
-    }
-    return;
-  }
-
-  reply(res, 404, { ok: false });
-});
-
-server.on('error', function () { /* Port belegt: Dienst läuft schon */ });
-server.listen(8099, '127.0.0.1');
+load();
