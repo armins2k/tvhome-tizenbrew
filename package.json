@@ -1,0 +1,11 @@
+{
+  "name": "tvhome-tizenbrew",
+  "version": "1.0.0",
+  "description": "TV Home: Startbildschirm im Apple-TV-Stil, geladen vom Server im Heimnetz",
+  "packageType": "app",
+  "appName": "TV Home",
+  "appPath": "app/index.html",
+  "keys": ["ColorF0Red", "ColorF1Green", "ColorF2Yellow", "ColorF3Blue", "Info"],
+  "files": ["app/"],
+  "license": "MIT"
+}

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=1920, initial-scale=1">
+  <title>TV Home</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #0b0b0f; color: #fff; overflow: hidden;
+      font-family: "Samsung One", "Helvetica Neue", Arial, sans-serif; }
+    #boot { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+    #boot h1 { font-size: 64px; font-weight: 300; margin: 0; }
+    #boot p { font-size: 26px; opacity: 0.6; margin-top: 18px; }
+  </style>
+</head>
+<body>
+  <div id="boot"><h1>TV Home</h1><p id="boot-msg">Lade …</p></div>
+  <script>
+  /* Dünne Hülle: Der eigentliche Startbildschirm liegt auf dem Server im Heimnetz.
+     Diese Seite holt dessen index.html, übernimmt den Inhalt und lädt CSS/JS vom Server.
+     So bleibt die Tizen-Schnittstelle (Apps starten) verfügbar, und Änderungen am
+     Startbildschirm brauchen keine Neuinstallation am TV. */
+  (function () {
+    var BASE = "http://192.168.183.5:8097/";
+    var msg = document.getElementById("boot-msg");
+
+    function abs(u) { return /^https?:/.test(u) ? u : BASE + u.replace(/^\.?\//, ""); }
+
+    function loadScripts(list, i) {
+      if (i >= list.length) return;
+      var s = document.createElement("script");
+      s.src = abs(list[i]);
+      s.onload = function () { loadScripts(list, i + 1); };
+      s.onerror = function () { msg.textContent = "Fehler beim Laden von " + list[i]; };
+      document.body.appendChild(s);
+    }
+
+    function boot() {
+      var x = new XMLHttpRequest();
+      x.open("GET", BASE + "index.html?t=" + Date.now(), true);
+      x.timeout = 6000;
+      x.onload = function () {
+        if (x.status !== 200) return retry();
+        var doc = new DOMParser().parseFromString(x.responseText, "text/html");
+        var links = doc.querySelectorAll('link[rel="stylesheet"]');
+        for (var i = 0; i < links.length; i++) {
+          var l = document.createElement("link"); l.rel = "stylesheet"; l.href = abs(links[i].getAttribute("href"));
+          document.head.appendChild(l);
+        }
+        var scripts = [], sEls = doc.querySelectorAll("script[src]");
+        for (var j = 0; j < sEls.length; j++) { scripts.push(sEls[j].getAttribute("src")); sEls[j].parentNode.removeChild(sEls[j]); }
+        var boot = document.getElementById("boot");
+        boot.parentNode.removeChild(boot);
+        var kids = doc.body.children;
+        while (kids.length) document.body.appendChild(document.adoptNode(kids[0]));
+        loadScripts(scripts, 0);
+      };
+      x.onerror = x.ontimeout = retry;
+      x.send();
+    }
+
+    var tries = 0;
+    function retry() {
+      tries++;
+      msg.textContent = "Server " + BASE + " nicht erreichbar – neuer Versuch … (" + tries + ")";
+      setTimeout(boot, 5000);
+    }
+
+    boot();
+  })();
+  </script>
+</body>
+</html>
